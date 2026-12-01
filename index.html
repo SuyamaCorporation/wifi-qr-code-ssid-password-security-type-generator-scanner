@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi QR コード生成ツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    canvas { image-rendering: pixelated; }
+    .fade-in { animation: fadeIn 0.3s ease-in; }
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+  <header class="bg-cyan-900/50 border-b border-cyan-700/40 py-5 px-6">
+    <div class="max-w-3xl mx-auto flex items-center gap-3">
+      <span class="text-2xl" aria-hidden="true">📶</span>
+      <div>
+        <h1 class="text-xl font-bold text-white">Wi-Fi QR コード生成ツール</h1>
+        <p class="text-cyan-300 text-sm mt-0.5">SSID・パスワード・セキュリティタイプから Wi-Fi 接続用 QR コードを生成</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-8">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+      <!-- 入力フォーム -->
+      <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6 space-y-5" aria-label="Wi-Fi 情報入力">
+        <h2 class="text-base font-semibold text-cyan-300">Wi-Fi 情報を入力</h2>
+
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="ssid">SSID（ネットワーク名）<span class="text-red-400 ml-1">*</span></label>
+          <input id="ssid" type="text" placeholder="MyHomeNetwork" aria-label="SSID ネットワーク名" required
+            class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="security">セキュリティタイプ</label>
+          <select id="security" aria-label="Wi-Fi セキュリティタイプ"
+            class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm">
+            <option value="WPA">WPA / WPA2 / WPA3</option>
+            <option value="WEP">WEP</option>
+            <option value="">なし（オープン）</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm text-gray-400 mb-1" for="password">パスワード</label>
+          <div class="relative">
+            <input id="password" type="password" placeholder="パスワードを入力" aria-label="Wi-Fi パスワード"
+              class="w-full bg-gray-800 border border-gray-600 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm pr-12" />
+            <button type="button" id="togglePwd" onclick="togglePassword()" aria-label="パスワードの表示/非表示を切り替える"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors text-sm">
+              👁
+            </button>
+          </div>
+          <p class="text-gray-600 text-xs mt-1">セキュリティタイプが「なし」の場合は不要</p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <input id="hidden-ssid" type="checkbox" aria-label="SSID を隠す（ステルス）"
+            class="w-4 h-4 rounded accent-cyan-500" />
+          <label for="hidden-ssid" class="text-sm text-gray-300">SSID を隠す（ステルスネットワーク）</label>
+        </div>
+
+        <div>
+          <label class="block text-sm text-gray-400 mb-2">QR コードのサイズ</label>
+          <div class="flex gap-2">
+            <button onclick="setSize(200)" id="size-200" aria-label="QR コードのサイズを小 (200px) に設定"
+              class="size-btn flex-1 py-1.5 rounded-lg text-sm border border-gray-600 bg-gray-800 hover:bg-gray-700 transition-colors">小 (200)</button>
+            <button onclick="setSize(300)" id="size-300" aria-label="QR コードのサイズを中 (300px) に設定"
+              class="size-btn flex-1 py-1.5 rounded-lg text-sm border border-cyan-600 bg-cyan-800/30 transition-colors">中 (300)</button>
+            <button onclick="setSize(400)" id="size-400" aria-label="QR コードのサイズを大 (400px) に設定"
+              class="size-btn flex-1 py-1.5 rounded-lg text-sm border border-gray-600 bg-gray-800 hover:bg-gray-700 transition-colors">大 (400)</button>
+          </div>
+        </div>
+
+        <button onclick="generateQR()" aria-label="QR コードを生成する"
+          class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-semibold py-3 rounded-xl transition-colors text-sm">
+          QR コードを生成
+        </button>
+
+        <div id="wifi-string-box" class="hidden bg-gray-800 rounded-xl p-3">
+          <p class="text-xs text-gray-500 mb-1">Wi-Fi 文字列</p>
+          <p id="wifi-string" class="text-xs text-gray-300 font-mono break-all"></p>
+        </div>
+      </section>
+
+      <!-- QRコード表示 -->
+      <section class="bg-gray-900 border border-gray-700 rounded-2xl p-6 flex flex-col items-center justify-center" aria-label="QR コード表示エリア">
+        <div id="qr-placeholder" class="text-center">
+          <div class="w-48 h-48 bg-gray-800 rounded-2xl flex items-center justify-center mb-4 mx-auto" aria-hidden="true">
+            <span class="text-5xl opacity-30">📱</span>
+          </div>
+          <p class="text-gray-500 text-sm">Wi-Fi 情報を入力して生成してください</p>
+        </div>
+
+        <div id="qr-result" class="hidden text-center fade-in">
+          <canvas id="qr-canvas" class="rounded-2xl shadow-2xl shadow-cyan-900/40 mx-auto" aria-label="Wi-Fi 接続用 QR コード"></canvas>
+          <div class="mt-4 space-y-2 w-full">
+            <p id="qr-ssid-display" class="text-cyan-300 font-semibold"></p>
+            <p id="qr-security-display" class="text-gray-400 text-xs"></p>
+            <div class="flex gap-2 mt-3">
+              <button onclick="downloadQR()" aria-label="QR コードを PNG でダウンロード"
+                class="flex-1 bg-gray-700 hover:bg-gray-600 text-sm py-2 rounded-xl transition-colors">
+                📥 ダウンロード
+              </button>
+              <button onclick="copyQR()" aria-label="QR コード画像をコピー"
+                class="flex-1 bg-gray-700 hover:bg-gray-600 text-sm py-2 rounded-xl transition-colors">
+                📋 コピー
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 履歴 -->
+    <section class="mt-6 bg-gray-900 border border-gray-700 rounded-2xl p-6" aria-label="生成履歴">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-purple-300">生成履歴</h2>
+        <button onclick="clearHistory()" aria-label="生成履歴を全て削除"
+          class="text-xs text-red-400 hover:text-red-300 border border-red-800 hover:border-red-600 px-3 py-1 rounded-lg transition-colors">全削除</button>
+      </div>
+      <div id="history-list" class="space-y-2" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script>
+    let currentSize = 300;
+    let lastWifiStr = '';
+
+    function setSize(sz) {
+      currentSize = sz;
+      document.querySelectorAll('.size-btn').forEach(b => {
+        b.className = b.className.replace(/border-cyan-600 bg-cyan-800\/30/, '');
+        if (!b.className.includes('border-gray-600')) {
+          b.className += ' border-gray-600 bg-gray-800';
+        }
+      });
+      const active = document.getElementById(`size-${sz}`);
+      active.className = active.className.replace('border-gray-600 bg-gray-800', '') + ' border-cyan-600 bg-cyan-800/30';
+    }
+
+    function togglePassword() {
+      const inp = document.getElementById('password');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    // ===== QR Code Generator (純粋実装) =====
+    // Reed-Solomon + QR matrix generation (simplified numeric/alphanumeric/byte mode QR v1-10)
+
+    // ---- Galois Field GF(256) ----
+    const GF_EXP = new Uint8Array(512);
+    const GF_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        GF_EXP[i] = x;
+        GF_LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+    })();
+
+    function gfMul(a, b) {
+      if (a === 0 || b === 0) return 0;
+      return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+    }
+
+    function rsGeneratorPoly(nec) {
+      let g = [1];
+      for (let i = 0; i < nec; i++) {
+        const factor = [1, GF_EXP[i]];
+        const result = new Array(g.length + factor.length - 1).fill(0);
+        for (let j = 0; j < g.length; j++)
+          for (let k = 0; k < factor.length; k++)
+            result[j + k] ^= gfMul(g[j], factor[k]);
+        g = result;
+      }
+      return g;
+    }
+
+    function rsEncode(data, nec) {
+      const gen = rsGeneratorPoly(nec);
+      const msg = [...data, ...new Array(nec).fill(0)];
+      for (let i = 0; i < data.length; i++) {
+        const coef = msg[i];
+        if (coef !== 0) {
+          for (let j = 1; j < gen.length; j++)
+            msg[i + j] ^= gfMul(gen[j], coef);
+        }
+      }
+      return msg.slice(data.length);
+    }
+
+    // QR version capacity table (byte mode, error correction L)
+    // [version]: { cap: bytes, ec: ecBytes, blocks: 1 }
+    const QR_CAPS = [
+      null,
+      { cap: 17, ec: 7  },  // v1
+      { cap: 32, ec: 10 },  // v2
+      { cap: 53, ec: 15 },  // v3
+      { cap: 78, ec: 20 },  // v4
+      { cap: 106, ec: 26 }, // v5
+      { cap: 134, ec: 18 }, // v6
+      { cap: 154, ec: 20 }, // v7
+      { cap: 192, ec: 24 }, // v8
+      { cap: 230, ec: 30 }, // v9
+      { cap: 271, ec: 18 }, // v10
+    ];
+
+    function encodeUTF8(str) {
+      return new TextEncoder().encode(str);
+    }
+
+    function getVersion(dataLen) {
+      for (let v = 1; v < QR_CAPS.length; v++) {
+        if (QR_CAPS[v] && dataLen <= QR_CAPS[v].cap) return v;
+      }
+      return null;
+    }
+
+    function buildBitStream(data, version) {
+      const totalBits = [];
+      function addBits(val, len) {
+        for (let i = len - 1; i >= 0; i--)
+          totalBits.push((val >> i) & 1);
+      }
+      // Mode: Byte (0100)
+      addBits(0b0100, 4);
+      // Character count (8 bits for v1-9)
+      const countBits = version < 10 ? 8 : 16;
+      addBits(data.length, countBits);
+      // Data
+      for (const byte of data) addBits(byte, 8);
+      // Terminator
+      for (let i = 0; i < 4 && totalBits.length % 8 !== 0; i++) addBits(0, 1);
+      // Pad to byte boundary
+      while (totalBits.length % 8 !== 0) totalBits.push(0);
+      // Pad bytes
+      const cap = QR_CAPS[version].cap;
+      const padBytes = [0xEC, 0x11];
+      let pi = 0;
+      while (totalBits.length < cap * 8) {
+        addBits(padBytes[pi % 2], 8);
+        pi++;
+      }
+      // Convert to bytes
+      const bytes = [];
+      for (let i = 0; i < totalBits.length; i += 8) {
+        let b = 0;
+        for (let j = 0; j < 8; j++) b = (b << 1) | (totalBits[i + j] || 0);
+        bytes.push(b);
+      }
+      return bytes;
+    }
+
+    // QR Matrix size = 4*v+17
+    function makeMatrix(version) {
+      const size = 4 * version + 17;
+      return Array.from({ length: size }, () => new Array(size).fill(null));
+    }
+
+    function placeFinder(mat, row, col) {
+      const pattern = [
+        [1,1,1,1,1,1,1],
+        [1,0,0,0,0,0,1],
+        [1,0,1,1,1,0,1],
+        [1,0,1,1,1,0,1],
+        [1,0,1,1,1,0,1],
+        [1,0,0,0,0,0,1],
+        [1,1,1,1,1,1,1],
+      ];
+      for (let r = 0; r < 7; r++)
+        for (let c = 0; c < 7; c++)
+          mat[row + r][col + c] = pattern[r][c];
+    }
+
+    function placeSeparators(mat, size) {
+      // Horizontal and vertical separators around finders
+      for (let i = 0; i < 8; i++) {
+        safeSet(mat, 7, i, 0, size);
+        safeSet(mat, i, 7, 0, size);
+        safeSet(mat, 7, size - 1 - i, 0, size);
+        safeSet(mat, i, size - 8, 0, size);
+        safeSet(mat, size - 8, i, 0, size);
+        safeSet(mat, size - 1 - i, 7, 0, size);
+      }
+    }
+
+    function safeSet(mat, r, c, val, size) {
+      if (r >= 0 && r < size && c >= 0 && c < size) mat[r][c] = val;
+    }
+
+    function placeTiming(mat, size) {
+      for (let i = 8; i < size - 8; i++) {
+        const v = (i % 2 === 0) ? 1 : 0;
+        if (mat[6][i] === null) mat[6][i] = v;
+        if (mat[i][6] === null) mat[i][6] = v;
+      }
+    }
+
+    function placeAlignments(mat, version) {
+      // Alignment pattern centers for versions 2+
+      const centers = getAlignmentCenters(version);
+      for (let r = 0; r < centers.length; r++) {
+        for (let c = 0; c < centers.length; c++) {
+          const row = centers[r], col = centers[c];
+          // Skip if overlaps with finder
+          if (mat[row][col] !== null) continue;
+          // Place 5x5 alignment pattern
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const dist = Math.max(Math.abs(dr), Math.abs(dc));
+              mat[row + dr][col + dc] = (dist === 2 || dist === 0) ? 1 : 0;
+            }
+          }
+        }
+      }
+    }
+
+    function getAlignmentCenters(version) {
+      const table = [
+        [], [], [6,18], [6,22], [6,26], [6,30], [6,34],
+        [6,22,38], [6,24,42], [6,26,46], [6,28,50]
+      ];
+      return table[version] || [6];
+    }
+
+    function placeDarkModule(mat, version) {
+      mat[4 * version + 9][8] = 1;
+    }
+
+    function placeFormatInfo(mat, size, mask) {
+      // Format: EC level L (01) + mask pattern
+      const formatData = getFormatBits(0b01, mask);
+      const fmtBits = [];
+      for (let i = 14; i >= 0; i--) fmtBits.push((formatData >> i) & 1);
+
+      // Around top-left finder
+      const pos1 = [
+        [8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],
+        [7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]
+      ];
+      // Top-right + bottom-left
+      const pos2r = [
+        [size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],
+        [8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]
+      ];
+
+      for (let i = 0; i < 15; i++) {
+        const [r, c] = pos1[i];
+        mat[r][c] = fmtBits[i];
+      }
+      for (let i = 0; i < 15; i++) {
+        const [r, c] = pos2r[i];
+        mat[r][c] = fmtBits[14 - i];
+      }
+    }
+
+    function getFormatBits(ec, mask) {
+      const data = (ec << 3) | mask;
+      let rem = data;
+      const gen = 0x537; // 10100110111
+      for (let i = 0; i < 10; i++) {
+        if (rem & (1 << (9 - i))) rem ^= gen << (3 - i);
+      }
+      return ((data << 10) | (rem & 0x3FF)) ^ 0x5412;
+    }
+
+    function placeData(mat, codewords, size) {
+      let idx = 0, bit = 7;
+      let up = true;
+      for (let col = size - 1; col >= 1; col -= 2) {
+        if (col === 6) col--;
+        for (let rowIdx = 0; rowIdx < size; rowIdx++) {
+          const row = up ? size - 1 - rowIdx : rowIdx;
+          for (let dCol = 0; dCol <= 1; dCol++) {
+            const c = col - dCol;
+            if (mat[row][c] !== null) continue;
+            const byte = idx < codewords.length ? codewords[idx] : 0;
+            mat[row][c] = (byte >> bit) & 1;
+            bit--;
+            if (bit < 0) { bit = 7; idx++; }
+          }
+        }
+        up = !up;
+      }
+    }
+
+    function applyMask(mat, size, maskPattern) {
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (mat[r][c] !== null && isMasked(r, c, maskPattern)) {
+            mat[r][c] ^= 1;
+          }
+        }
+      }
+    }
+
+    function isMasked(r, c, pattern) {
+      switch (pattern) {
+        case 0: return (r + c) % 2 === 0;
+        case 1: return r % 2 === 0;
+        case 2: return c % 3 === 0;
+        case 3: return (r + c) % 3 === 0;
+        case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+        case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+        case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+        case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      }
+      return false;
+    }
+
+    function generateQRMatrix(str) {
+      const data = encodeUTF8(str);
+      const version = getVersion(data.length);
+      if (!version) return null;
+
+      const ec = QR_CAPS[version].ec;
+      const dataBytes = buildBitStream(data, version);
+      const ecBytes = rsEncode(dataBytes, ec);
+      const codewords = [...dataBytes, ...ecBytes];
+
+      const size = 4 * version + 17;
+      const mat = makeMatrix(version);
+
+      // Place finders
+      placeFinder(mat, 0, 0);
+      placeFinder(mat, 0, size - 7);
+      placeFinder(mat, size - 7, 0);
+      placeSeparators(mat, size);
+      placeTiming(mat, size);
+      if (version >= 2) placeAlignments(mat, version);
+      placeDarkModule(mat, version);
+
+      // Reserve format info
+      const tempMat = mat.map(row => [...row]);
+      placeFormatInfo(tempMat, size, 0);
+
+      // Place data into a copy to find best mask
+      let bestMat = null, bestPenalty = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const test = mat.map(row => [...row]);
+        placeFormatInfo(test, size, m);
+        placeData(test, codewords, size);
+        applyMask(test, size, m);
+        const p = penalty(test, size);
+        if (p < bestPenalty) {
+          bestPenalty = p;
+          bestMat = test;
+        }
+      }
+      return bestMat;
+    }
+
+    function penalty(mat, size) {
+      let score = 0;
+      // Rule 1: 5+ consecutive same-color modules
+      for (let r = 0; r < size; r++) {
+        let run = 1;
+        for (let c = 1; c < size; c++) {
+          if (mat[r][c] === mat[r][c-1]) { run++; if (run === 5) score += 3; else if (run > 5) score += 1; }
+          else run = 1;
+        }
+      }
+      return score;
+    }
+
+    function drawQR(matrix, canvas, pixelSize) {
+      if (!matrix) return false;
+      const size = matrix.length;
+      const quiet = 4;
+      const total = (size + quiet * 2) * pixelSize;
+      canvas.width = total;
+      canvas.height = total;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, total, total);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (matrix[r][c] === 1) {
+            ctx.fillRect((c + quiet) * pixelSize, (r + quiet) * pixelSize, pixelSize, pixelSize);
+          }
+        }
+      }
+      return true;
+    }
+
+    function buildWifiString() {
+      const ssid = document.getElementById('ssid').value.trim();
+      const security = document.getElementById('security').value;
+      const password = document.getElementById('password').value;
+      const hidden = document.getElementById('hidden-ssid').checked;
+
+      function escWifi(s) {
+        return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/"/g, '\\"').replace(/:/g, '\\:');
+      }
+
+      const h = hidden ? 'H:true' : 'H:false';
+      if (!security) {
+        return `WIFI:T:nopass;S:${escWifi(ssid)};${h};;`;
+      }
+      return `WIFI:T:${security};S:${escWifi(ssid)};P:${escWifi(password)};${h};;`;
+    }
+
+    function generateQR() {
+      const ssid = document.getElementById('ssid').value.trim();
+      if (!ssid) {
+        alert('SSID を入力してください');
+        document.getElementById('ssid').focus();
+        return;
+      }
+
+      const wifiStr = buildWifiString();
+      lastWifiStr = wifiStr;
+
+      const strBox = document.getElementById('wifi-string-box');
+      const strEl = document.getElementById('wifi-string');
+      strBox.classList.remove('hidden');
+      strEl.textContent = wifiStr;
+
+      const matrix = generateQRMatrix(wifiStr);
+      const canvas = document.getElementById('qr-canvas');
+      const pxSize = Math.floor(currentSize / (matrix ? matrix.length + 8 : 33));
+      const success = drawQR(matrix, canvas, Math.max(pxSize, 2));
+
+      document.getElementById('qr-placeholder').classList.add('hidden');
+      const result = document.getElementById('qr-result');
+      result.classList.remove('hidden');
+      result.classList.add('fade-in');
+
+      const security = document.getElementById('security').value || 'オープン';
+      const ssidDisplay = document.getElementById('qr-ssid-display');
+      ssidDisplay.textContent = ssid;
+      const secDisplay = document.getElementById('qr-security-display');
+      secDisplay.textContent = `セキュリティ: ${security || 'なし（オープン）'}`;
+
+      if (!success) {
+        alert('データが長すぎます。パスワードを短くしてください。');
+        return;
+      }
+
+      saveHistory(ssid, security);
+    }
+
+    function saveHistory(ssid, security) {
+      const hist = JSON.parse(localStorage.getItem('wifi-qr-history') || '[]');
+      const entry = { ssid, security: security || 'なし', ts: Date.now() };
+      const existing = hist.findIndex(h => h.ssid === ssid);
+      if (existing >= 0) hist.splice(existing, 1);
+      hist.unshift(entry);
+      if (hist.length > 10) hist.pop();
+      localStorage.setItem('wifi-qr-history', JSON.stringify(hist));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('history-list');
+      const hist = JSON.parse(localStorage.getItem('wifi-qr-history') || '[]');
+      list.textContent = '';
+      if (hist.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'text-gray-500 text-sm';
+        p.textContent = '生成履歴はありません';
+        list.appendChild(p);
+        return;
+      }
+      hist.forEach(h => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between bg-gray-800 rounded-xl px-4 py-2.5 cursor-pointer hover:bg-gray-700 transition-colors';
+        div.setAttribute('role', 'button');
+        div.setAttribute('aria-label', `${h.ssid} の QR コードを再生成する`);
+        div.tabIndex = 0;
+        const info = document.createElement('div');
+        const title = document.createElement('p');
+        title.className = 'text-sm font-semibold text-white';
+        title.textContent = h.ssid;
+        const sec = document.createElement('p');
+        sec.className = 'text-xs text-gray-400';
+        sec.textContent = h.security;
+        info.appendChild(title);
+        info.appendChild(sec);
+        const icon = document.createElement('span');
+        icon.className = 'text-cyan-400 text-sm';
+        icon.textContent = '↩';
+        icon.setAttribute('aria-hidden', 'true');
+        div.appendChild(info);
+        div.appendChild(icon);
+        div.onclick = () => {
+          document.getElementById('ssid').value = h.ssid;
+          generateQR();
+        };
+        div.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') div.click(); };
+        list.appendChild(div);
+      });
+    }
+
+    function clearHistory() {
+      if (!confirm('生成履歴を全て削除しますか？')) return;
+      localStorage.removeItem('wifi-qr-history');
+      renderHistory();
+    }
+
+    function downloadQR() {
+      const canvas = document.getElementById('qr-canvas');
+      const a = document.createElement('a');
+      const ssid = document.getElementById('ssid').value.trim() || 'wifi';
+      a.download = `wifi-qr-${ssid}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    }
+
+    async function copyQR() {
+      const canvas = document.getElementById('qr-canvas');
+      canvas.toBlob(async (blob) => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          alert('QR コードをクリップボードにコピーしました');
+        } catch {
+          alert('コピーに失敗しました。ダウンロードをお試しください。');
+        }
+      });
+    }
+
+    renderHistory();
+  </script>
+</body>
+</html>
